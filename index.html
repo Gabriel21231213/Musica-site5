@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <title>Compositor Musical Inteligente</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        input, textarea, select { margin: 10px 0; padding: 10px; width: 100%; }
+        button { padding: 10px 20px; background: #4CAF50; color: white; border: none; cursor: pointer; }
+        button:hover { background: #45a049; }
+        #suggestions { margin-top: 20px; padding: 10px; background: #f0f0f0; }
+        .verse { margin-bottom: 10px; }
+        .verse input { width: 60px; margin-left: 5px; }
+    </style>
+</head>
+<body>
+    <h1>Compositor Musical Inteligente</h1>
+
+    <h2>1. Insira a Letra da Música</h2>
+    <textarea id="lyrics" placeholder="Digite a letra aqui..." rows="6"></textarea>
+
+    <h2>2. Música de referência (opcional)</h2>
+    <input id="refSong" placeholder="Ex.: Shape of You">
+
+    <h2>3. Escolha Instrumentos</h2>
+    <div>
+        <label><input type="checkbox" id="pianoCheck" checked> Piano</label>
+        <label><input type="checkbox" id="guitarCheck" checked> Violão</label>
+        <label><input type="checkbox" id="bassCheck"> Baixo</label>
+        <label><input type="checkbox" id="drumCheck"> Bateria</label>
+    </div>
+
+    <button onclick="analyzeSong()">Analisar Música</button>
+    <div id="suggestions"></div>
+
+    <h2>4. Tocar Música</h2>
+    <button onclick="playSong()">Tocar Música</button>
+    <button onclick="stopSong()">Parar Música</button>
+
+    <script>
+        let songSequence = [];
+        let isPlaying = false;
+        let synths = [];
+
+        const chordNotes = {
+            'C': ['C4','E4','G4'],
+            'Am': ['A3','C4','E4'],
+            'E': ['E4','G#4','B4'],
+            'F': ['F4','A4','C5'],
+            'Dm': ['D4','F4','A4'],
+            'G': ['G3','B3','D4']
+        };
+
+        function analyzeSong() {
+            const lyrics = document.getElementById('lyrics').value.trim();
+            const ref = document.getElementById('refSong').value.trim();
+            if(!lyrics){ alert('Digite a letra!'); return; }
+
+            const phrases = lyrics.split('\n').filter(p => p.trim() !== '');
+            const baseChords = ['C','G','Am','F']; // melodia base
+            const sequence = [];
+
+            phrases.forEach((phrase, i) => {
+                const base = baseChords[i % baseChords.length];
+                const extras = [];
+
+                const text = phrase.toLowerCase();
+                if(text.includes('amor') || text.includes('feliz')) extras.push('C');
+                if(text.includes('triste') || text.includes('dor')) extras.push('Am');
+                if(text.includes('energia') || text.includes('rock')) extras.push('E');
+                if(text.includes('solidão') || text.includes('sozinha')) extras.push('Dm');
+                if(extras.length === 0) extras.push(base);
+
+                const duration = Math.max(phrase.split(' ').length * 0.5, 1.5);
+                const minDuration = duration * 0.7;
+                const maxDuration = duration * 1.3;
+
+                sequence.push({phrase, chords: extras, duration, minDuration, maxDuration});
+            });
+
+            songSequence = sequence;
+
+            const html = sequence.map((s, idx) => `
+                <div class="verse">
+                    <strong>Verso ${idx+1}:</strong> "${s.phrase}"<br>
+                    Acordes: ${s.chords.join(', ')} <br>
+                    Tempo sugerido: <input type="number" value="${s.duration}" step="0.1" id="duration${idx}">s
+                    Min: <input type="number" value="${s.minDuration}" step="0.1" id="minDuration${idx}">s
+                    Max: <input type="number" value="${s.maxDuration}" step="0.1" id="maxDuration${idx}">s
+                </div>
+            `).join('');
+
+            document.getElementById('suggestions').innerHTML = html;
+        }
+
+        async function playSong() {
+            if(songSequence.length === 0){ alert('Analise a música primeiro!'); return; }
+            if(isPlaying) return;
+
+            await Tone.start();
+            isPlaying = true;
+            synths = [];
+
+            if(document.getElementById('pianoCheck').checked) synths.push(new Tone.PolySynth(Tone.Synth).toDestination());
+            if(document.getElementById('guitarCheck').checked) synths.push(new Tone.PolySynth(Tone.Synth).toDestination());
+            if(document.getElementById('bassCheck').checked) synths.push(new Tone.PolySynth(Tone.Synth).toDestination());
+            if(document.getElementById('drumCheck').checked) synths.push(new Tone.MembraneSynth().toDestination());
+
+            for(let i=0; i<songSequence.length; i++){
+                if(!isPlaying) break;
+
+                const s = songSequence[i];
+                const durationInput = document.getElementById(`duration${i}`);
+                const duration = parseFloat(durationInput.value) || s.duration;
+
+                for(let chord of s.chords){
+                    const notes = chordNotes[chord] || ['C4','E4','G4'];
+                    synths.forEach(synth => synth.triggerAttackRelease(notes, duration + 's'));
+                }
+
+                await new Promise(r => setTimeout(r, duration*1000));
+            }
+
+            isPlaying = false;
+        }
+
+        function stopSong(){
+            isPlaying = false;
+            synths.forEach(s => s.releaseAll && s.releaseAll());
+        }
+    </script>
+</body>
+</html>
